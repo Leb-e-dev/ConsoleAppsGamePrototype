@@ -15,10 +15,26 @@ namespace GamePrototype.Units
 
         public override uint GetUnitDamage()
         {
-            if (_equipment.TryGetValue(EquipSlot.Weapon, out var item) && item is Weapon weapon) 
+            if (_equipment.TryGetValue(EquipSlot.Weapon, out var item)
+                && item is Weapon weapon
+                && !weapon.IsBroken)
             {
+                weapon.ReduceDurability(1);
+
+                Console.WriteLine($"Weapon durability: {weapon.Durability}");
                 return BaseDamage + weapon.Damage;
             }
+            if (_equipment.TryGetValue(EquipSlot.RangeWeapon, out var rangeItem)
+                && rangeItem is RangeWeapon bow
+                && !bow.IsBroken)
+            {
+                bow.ReduceDurability(1);
+
+                Console.WriteLine($"Range weapon durability: {bow.Durability}");
+
+                return BaseDamage + bow.Damage;
+            }
+
             return BaseDamage;
         }
 
@@ -37,43 +53,150 @@ namespace GamePrototype.Units
 
         public override void AddItemToInventory(Item item)
         {
-            if (item is EquipItem equipItem && _equipment.TryAdd(equipItem.Slot, equipItem)) 
+            if (item is EquipItem equipItem)
             {
-                // Item was equipped
+                Equip(equipItem);
                 return;
             }
+
             base.AddItemToInventory(item);
         }
 
         private void UseEconomicItem(EconomicItem economicItem)
         {
-            if (economicItem is HealthPotion healthPotion) 
+            switch (economicItem)
             {
-                Health += healthPotion.HealthRestore;
+                case HealthPotion potion:
+                    Health += potion.HealthRestore;
+                    break;
+
+                case Grindstone:
+
+                    foreach (var equip in _equipment.Values)
+                    {
+                        equip.Repair(Grindstone.RepairAmount);
+                    }
+
+                    ConsoleHelper.Success("Equipment repaired.");
+
+                    break;
             }
+        }
+
+        public void Equip(EquipItem item)
+        {
+            if (_equipment.TryGetValue(item.Slot, out var current))
+            {
+                Console.WriteLine();
+                Console.WriteLine($"Current: {current.Name}");
+                Console.WriteLine($"New: {item.Name}");
+                Console.Write("Replace? (Y/N): ");
+
+                if (Console.ReadLine()?.ToUpper() != "Y")
+                    return;
+
+                ConsoleHelper.Warning($"{current.Name} replaced.");
+            }
+
+            _equipment[item.Slot] = item;
+
+            ConsoleHelper.Success($"{item.Name} equipped.");
         }
 
         protected override uint CalculateAppliedDamage(uint damage)
         {
-            if (_equipment.TryGetValue(EquipSlot.Armour, out var item) && item is Armour armour) 
+            if (_equipment.TryGetValue(EquipSlot.Armour, out var item)
+                && item is Armour armour
+                && !armour.IsBroken)
             {
                 damage -= (uint)(damage * (armour.Defence / 100f));
+
+                armour.ReduceDurability(1);
+
+                Console.WriteLine($"Armour durability: {armour.Durability}");
             }
+            if (_equipment.TryGetValue(EquipSlot.Helmet, out var helmetItem)
+                && helmetItem is Helmet helmet
+                && !helmet.IsBroken)
+            {
+                damage -= (uint)(damage * (helmet.Defence / 100f));
+
+                helmet.ReduceDurability(1);
+
+                Console.WriteLine($"Helmet durability: {helmet.Durability}");
+            }
+
             return damage;
         }
 
         public override string ToString()
         {
-            var builder = new StringBuilder();
-            builder.AppendLine(Name);
-            builder.AppendLine($"Health {Health}/{MaxHealth}");
-            builder.AppendLine("Loot:");
-            var items = Inventory.Items;
-            for (int i = 0; i < items.Count; i++) 
+            var sb = new StringBuilder();
+
+            sb.AppendLine("========================================");
+            sb.AppendLine("               PLAYER");
+            sb.AppendLine("========================================");
+            sb.AppendLine();
+
+            sb.AppendLine($"Name   : {Name}");
+            sb.AppendLine($"Health : {GetBar(Health, MaxHealth)} {Health}/{MaxHealth}");
+            sb.AppendLine();
+
+            sb.AppendLine("Equipment");
+
+            foreach (var pair in _equipment)
             {
-                builder.AppendLine($"[{items[i].Name}] : {items[i].Amount}");
+                switch (pair.Value)
+                {
+                    case Weapon weapon:
+                        sb.AppendLine($"  {pair.Key,-12} : {weapon.Name}  DMG:{weapon.Damage}  DUR:{weapon.Durability}");
+                        break;
+
+                    case RangeWeapon bow:
+                        sb.AppendLine($"  {pair.Key,-12} : {bow.Name}  DMG:{bow.Damage}  DUR:{bow.Durability}");
+                        break;
+
+                    case Armour armour:
+                        sb.AppendLine($"  {pair.Key,-12} : {armour.Name}  DEF:{armour.Defence}%  DUR:{armour.Durability}");
+                        break;
+
+                    case Helmet helmet:
+                        sb.AppendLine($"  {pair.Key,-12} : {helmet.Name}  DEF:{helmet.Defence}%  DUR:{helmet.Durability}");
+                        break;
+                }
             }
-            return builder.ToString();
+
+            sb.AppendLine();
+            sb.AppendLine("Inventory");
+
+            if (Inventory.Items.Count == 0)
+            {
+                sb.AppendLine("  Empty");
+            }
+            else
+            {
+                foreach (var item in Inventory.Items)
+                {
+                    sb.AppendLine($"  • {item.Name} x{item.Amount}");
+                }
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("========================================");
+
+            return sb.ToString();
+        }
+
+        private string GetBar(uint hp, uint max)
+        {
+            const int width = 20;
+
+            int filled = (int)Math.Round((double)hp / max * width);
+
+            return "[" +
+                   new string('█', filled) +
+                   new string('░', width - filled) +
+                   "]";
         }
     }
 }
